@@ -1,0 +1,3 @@
+# Site sans compilation : Netlify publie ce dossier tel quel.
+[build]
+  publish = "."
