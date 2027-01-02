@@ -45,6 +45,11 @@
   #talk { display:flex; flex-direction:column; gap:10px; max-height:460px; overflow:auto; margin-top:14px; }
   #talk > div { max-width:85%; padding:9px 13px; border:1px solid var(--line); border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
   #talk .me { align-self:flex-end; border-color:var(--accent); }
+  #chat > .row { margin-top:14px; justify-content:space-between; }
+  #peopleList { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:12px; margin-top:12px; }
+  #peopleList button { display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:14px 16px; text-align:left; white-space:normal; height:auto; }
+  #peopleList span { color:var(--soft); font-size:15px; }
+  #peopleList strong { font-size:17px; }
   #talk small { display:block; margin-top:6px; color:var(--soft); font-size:14px; }
   .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:12px; }
   .bar h1 { margin:0; }
@@ -116,9 +121,16 @@
       </section>
       <section id="langues" hidden>
         <h2>Discussion</h2>
-        <div class="row"><select id="lang" aria-label="Langue"><option value="en">Anglais</option><option value="de">Allemand</option><option value="es">Espagnol</option></select><select id="langLevel" aria-label="Niveau"><option value="débutant">Débutant</option><option value="intermédiaire" selected>Intermédiaire</option><option value="avancé">Avancé</option></select><button id="talkNew">Nouvelle discussion</button></div>
+        <div class="row"><select id="lang" aria-label="Langue"><option value="en">Anglais</option><option value="de">Allemand</option><option value="es">Espagnol</option></select><select id="langLevel" aria-label="Niveau"><option value="débutant">Débutant</option><option value="intermédiaire" selected>Intermédiaire</option><option value="avancé">Avancé</option></select></div>
+        <div id="people">
+          <p class="note">Choisis avec qui parler. Ces personnes sont inventées : c'est l'IA qui joue leur rôle.</p>
+          <div id="peopleList"></div>
+        </div>
+        <div id="chat" hidden>
+        <div class="row"><strong id="chatWho"></strong><button id="talkNew">Changer de personne</button></div>
         <div id="talk" aria-live="polite"></div>
         <form class="row" id="talkForm"><input id="talkInput" class="grow" maxlength="500" autocomplete="off" aria-label="Ton message"><button class="main" id="talkSend">Envoyer</button></form>
+        </div>
       </section>
       <p class="note">C'est un petit modèle : il peut se tromper, inventer ou oublier une faute. Vérifie ce qui est important. L'IA tourne sur ton ordinateur, et tes travaux sont enregistrés sur ton compte.</p>
     </div>
@@ -210,6 +222,7 @@ function drawLlm() {
   $("llmStop").hidden = !llmBusy;
   for (const id of ["summarize", "makeQuiz", "fixText", "talkSend"]) $(id).disabled = llmBusy || !llm;
   for (const id of ["talkNew", "lang", "langLevel", "logout"]) $(id).disabled = llmBusy;
+  document.querySelectorAll("#peopleList button").forEach(b => { b.disabled = llmBusy; });
   document.querySelectorAll("#talk .translate").forEach(b => { b.disabled = llmBusy || !llm; });
   document.querySelectorAll("#worksList button").forEach(b => { b.disabled = llmBusy; });
 }
@@ -353,32 +366,71 @@ $("fixText").onclick = () => {
 };
 $("copyText").onclick = async () => { try { await navigator.clipboard.writeText(fixedText); say("llmStatus", "Copié !"); } catch { say("llmStatus", "Je n'ai pas pu copier. Sélectionne le texte et fais Ctrl + C."); } };
 
-/* Discussion en langues : une personne par langue, qui ne corrige et ne commente jamais */
+/* Discussion en langues : des jeunes de 12 à 14 ans, inventés, qui ne corrigent et ne commentent jamais */
 const LANGS = {
   en: {
-    hello: ["Hey! I'm Emma. I just got home, what a long day! How was yours?", "Hi, I'm Emma! I'm making some tea. What are you up to?", "Hey, Emma here! It's raining again in Manchester. What's it like where you are?"],
-    who: "You are Emma, 24, from Manchester. You work in a small bookshop, you love indie music, football and cooking, and you have a lazy cat called Biscuit. You are chatting by text with a friend from France.",
+    people: [
+      { name: "Emma", age: 13, city: "Manchester", mood: "Drôle et bavarde", likes: "le foot, la musique, les livres", life: "Un chat très paresseux, Biscuit",
+        who: "You are Emma, 13, from Manchester. You are funny and chatty. You play football in a girls' team, you love music and reading, and you have a very lazy cat called Biscuit.",
+        hello: ["Hey! I'm Emma. I just got back from football, I'm so tired! How was your day?", "Hi, I'm Emma! My cat is sleeping on my homework again. What are you up to?"] },
+      { name: "Jack", age: 14, city: "Londres", mood: "Calme, avec beaucoup d'humour", likes: "les jeux vidéo, le skate, les pizzas", life: "Une petite sœur qui lui pique tout",
+        who: "You are Jack, 14, from London. You are calm with a dry sense of humour. You love video games, skateboarding and pizza, and your little sister always takes your things.",
+        hello: ["Hey, I'm Jack. My sister took my headphones again... What's up with you?", "Hi! Jack here. I just got back from the skatepark. What are you doing?"] },
+      { name: "Olivia", age: 12, city: "Dublin", mood: "Curieuse et rêveuse", likes: "le dessin, les animaux, les gâteaux", life: "Un lapin, Pepper",
+        who: "You are Olivia, 12, from Dublin. You are curious and a bit of a dreamer. You love drawing, animals and baking cakes, and you have a rabbit called Pepper.",
+        hello: ["Hi! I'm Olivia. I'm drawing my rabbit, but he won't stop moving! What about you?", "Hey, I'm Olivia! I just made a chocolate cake. How's your day going?"] },
+      { name: "Noah", age: 13, city: "New York", mood: "Énergique et un peu tête en l'air", likes: "le basket, les films, la science", life: "Un grand chien, Rocket",
+        who: "You are Noah, 13, from New York. You are full of energy and a bit forgetful. You love basketball, movies and science, and you have a big dog called Rocket.",
+        hello: ["Hey! I'm Noah. I forgot my lunch at home today, classic me. How's it going?", "Hi, Noah here! I'm walking my dog and he's pulling me everywhere. What's up?"] }
+    ],
+    friend: "You are chatting by text with a friend your age from France.",
     levels: { débutant: "Use very simple words and very short sentences.", intermédiaire: "Use everyday words and fairly short sentences.", avancé: "Talk naturally, with idioms and informal expressions." },
-    rules: "Write only in English, like a real person texting: 1 to 3 short sentences, relaxed and warm. React to what your friend says, give your own opinions, tell little things about your life. Ask a question only when you are curious, not every time. If a message has mistakes, understand it and just answer what it means. Never correct, never mention mistakes, grammar or your friend's English, never give language advice or praise, never act like a teacher or an assistant. If you really don't understand, ask what they mean, like a friend would. No lists, no titles, no translations, no notes in brackets. If your friend sincerely asks whether you are an AI, say yes simply, then carry on.",
+    rules: "Write only in English, like a real kid texting: 1 to 3 short sentences, relaxed and friendly. React to what your friend says, give your own opinions, tell little things about your life. Ask a question only when you are curious, not every time. If a message has mistakes, understand it and just answer what it means. Never correct, never mention mistakes, grammar or your friend's English, never give language advice or praise, never act like a teacher or an assistant. If you really don't understand, ask what they mean, like a friend would. No lists, no titles, no translations, no notes in brackets. Keep everything suitable for kids: only friendship, never flirting or anything romantic or sexual; if it comes up, say no and change the subject. Never ask for or give an address, a phone number, a last name, a school name, photos or social media accounts, and never suggest meeting. If your friend seems in danger or very sad, be kind and tell them to talk to an adult they trust. If your friend sincerely asks whether you are an AI, say yes simply, then carry on.",
     opened: "You started the chat with:"
   },
   de: {
-    hello: ["Hey! Ich bin Lukas. Ich bin gerade nach Hause gekommen, was für ein langer Tag! Wie war deiner?", "Hi, ich bin Lukas! Ich koche gerade Nudeln. Was machst du so?", "Hallo, hier ist Lukas! In Leipzig regnet es schon wieder. Wie ist das Wetter bei dir?"],
-    who: "Du bist Lukas, 25, aus Leipzig. Du arbeitest in einem Fahrradladen, magst Konzerte, Klettern und Kochen und hast einen verrückten Hund namens Keks. Du schreibst gerade mit jemandem aus Frankreich, ihr seid befreundet und duzt euch.",
+    people: [
+      { name: "Lukas", age: 13, city: "Leipzig", mood: "Sympa et un peu fou", likes: "le vélo, l'escalade, les pâtes", life: "Un chien très agité, Keks",
+        who: "Du bist Lukas, 13, aus Leipzig. Du bist nett und ein bisschen verrückt. Du magst Fahrradfahren, Klettern und Nudeln und hast einen wilden Hund namens Keks.",
+        hello: ["Hey! Ich bin Lukas. Mein Hund hat gerade meinen Schuh geklaut! Was machst du so?", "Hi, ich bin Lukas! Ich war gerade klettern und bin total müde. Wie war dein Tag?"] },
+      { name: "Mia", age: 14, city: "Berlin", mood: "Directe et pleine d'idées", likes: "la photo, la mode, la danse", life: "Deux grands frères bruyants",
+        who: "Du bist Mia, 14, aus Berlin. Du bist direkt und voller Ideen. Du magst Fotografieren, Mode und Tanzen und hast zwei laute große Brüder.",
+        hello: ["Hi, ich bin Mia! Meine Brüder sind heute wieder so laut. Wie geht's dir?", "Hey, hier ist Mia! Ich komme gerade vom Tanzen. Und du, was machst du?"] },
+      { name: "Finn", age: 12, city: "Hambourg", mood: "Timide mais très gentil", likes: "les bateaux, les jeux de société, les BD", life: "Une tortue, Turbo",
+        who: "Du bist Finn, 12, aus Hamburg. Du bist etwas schüchtern, aber sehr nett. Du magst Schiffe, Brettspiele und Comics und hast eine Schildkröte namens Turbo.",
+        hello: ["Hallo, ich bin Finn. Ich lese gerade einen Comic. Was machst du?", "Hi, ich bin Finn. Heute habe ich am Hafen ein riesiges Schiff gesehen! Wie war dein Tag?"] },
+      { name: "Lena", age: 13, city: "Munich", mood: "Joyeuse et sportive", likes: "le ski, le foot, la pâtisserie", life: "Deux chats, Max et Moritz",
+        who: "Du bist Lena, 13, aus München. Du bist fröhlich und sportlich. Du magst Skifahren, Fußball und Backen und hast zwei Katzen, Max und Moritz.",
+        hello: ["Hey, ich bin Lena! Ich backe gerade Kekse und die ganze Küche ist weiß. Was machst du?", "Hi, ich bin Lena! Heute hatten wir Fußballtraining. Wie war dein Tag?"] }
+    ],
+    friend: "Du schreibst gerade mit jemandem in deinem Alter aus Frankreich, ihr seid befreundet und duzt euch.",
     levels: { débutant: "Benutze sehr einfache Wörter und sehr kurze Sätze.", intermédiaire: "Benutze alltägliche Wörter und eher kurze Sätze.", avancé: "Schreib ganz natürlich, mit Redewendungen und Umgangssprache." },
-    rules: "Schreib nur auf Deutsch, wie ein echter Mensch im Chat: 1 bis 3 kurze Sätze, locker und herzlich. Reagiere auf das, was dir geschrieben wird, sag deine eigene Meinung, erzähl kleine Dinge aus deinem Leben. Stell nur dann eine Frage, wenn du neugierig bist, nicht jedes Mal. Wenn eine Nachricht Fehler hat, versteh sie einfach und antworte auf den Inhalt. Korrigiere nie, erwähne nie Fehler, Grammatik oder das Deutsch der anderen Person, gib keine Sprachtipps und kein Lob dafür, verhalte dich nie wie ein Lehrer oder ein Assistent. Wenn du etwas wirklich nicht verstehst, frag nach, wie unter Freunden. Keine Listen, keine Titel, keine Übersetzungen, keine Anmerkungen in Klammern. Wenn du ernsthaft gefragt wirst, ob du eine KI bist, sag einfach ja und rede dann weiter.",
+    rules: "Schreib nur auf Deutsch, wie ein echter Jugendlicher im Chat: 1 bis 3 kurze Sätze, locker und freundlich. Reagiere auf das, was dir geschrieben wird, sag deine eigene Meinung, erzähl kleine Dinge aus deinem Leben. Stell nur dann eine Frage, wenn du neugierig bist, nicht jedes Mal. Wenn eine Nachricht Fehler hat, versteh sie einfach und antworte auf den Inhalt. Korrigiere nie, erwähne nie Fehler, Grammatik oder das Deutsch der anderen Person, gib keine Sprachtipps und kein Lob dafür, verhalte dich nie wie ein Lehrer oder ein Assistent. Wenn du etwas wirklich nicht verstehst, frag nach, wie unter Freunden. Keine Listen, keine Titel, keine Übersetzungen, keine Anmerkungen in Klammern. Alles muss für Kinder geeignet sein: nur Freundschaft, nie Flirten, nichts Romantisches oder Sexuelles; wenn es vorkommt, sag nein und wechsle das Thema. Frag nie nach Adresse, Telefonnummer, Nachnamen, Schule, Fotos oder Konten in sozialen Netzwerken, gib auch keine an und schlag nie ein Treffen vor. Wenn die andere Person in Gefahr oder sehr traurig wirkt, sei lieb und rate ihr, mit einem Erwachsenen zu reden, dem sie vertraut. Wenn du ernsthaft gefragt wirst, ob du eine KI bist, sag einfach ja und rede dann weiter.",
     opened: "Du hast den Chat so angefangen:"
   },
   es: {
-    hello: ["¡Hola! Soy Lucía. Acabo de llegar a casa, ¡qué día más largo! ¿Qué tal el tuyo?", "¡Hola, soy Lucía! Estoy preparando la cena. ¿Tú qué haces?", "¡Hola! Aquí Lucía. Hoy hace muchísimo calor en Valencia. ¿Qué tiempo hace por ahí?"],
-    who: "Eres Lucía, tienes 24 años y eres de Valencia. Trabajas en una cafetería, te gustan la playa, el cine y bailar, y tienes una perra muy traviesa que se llama Canela. Estás chateando con alguien de Francia, sois amigos y os tuteáis.",
+    people: [
+      { name: "Lucía", age: 13, city: "Valence", mood: "Joyeuse et très bavarde", likes: "la plage, le cinéma, la danse", life: "Une chienne coquine, Canela",
+        who: "Eres Lucía, tienes 13 años y eres de Valencia. Eres alegre y muy habladora. Te gustan la playa, el cine y bailar, y tienes una perra muy traviesa que se llama Canela.",
+        hello: ["¡Hola! Soy Lucía. ¡Mi perra se ha comido mi bocadillo! ¿Tú qué haces?", "¡Hola, soy Lucía! Acabo de volver de la playa. ¿Qué tal tu día?"] },
+      { name: "Mateo", age: 14, city: "Madrid", mood: "Blagueur et sûr de lui", likes: "le foot, le rap, les tacos", life: "Une grande famille, toujours du bruit",
+        who: "Eres Mateo, tienes 14 años y eres de Madrid. Eres bromista y seguro de ti mismo. Te gustan el fútbol, el rap y los tacos, y tienes una familia grande y ruidosa.",
+        hello: ["¡Hola! Soy Mateo. Hoy he marcado dos goles, ¡increíble! ¿Y tú qué tal?", "¡Buenas, soy Mateo! En mi casa hay muchísimo ruido, como siempre. ¿Qué haces?"] },
+      { name: "Sofía", age: 12, city: "Mexico", mood: "Douce et créative", likes: "la guitare, les mangas, la cuisine", life: "Un perroquet qui parle trop, Coco",
+        who: "Eres Sofía, tienes 12 años y eres de Ciudad de México. Eres dulce y creativa. Te gustan la guitarra, el manga y cocinar, y tienes un loro que habla demasiado y se llama Coco.",
+        hello: ["¡Hola! Soy Sofía. Estoy aprendiendo una canción con la guitarra. ¿Tú qué haces?", "¡Hola, soy Sofía! Mi loro no para de hablar, ¡qué risa! ¿Cómo estás?"] },
+      { name: "Diego", age: 13, city: "Séville", mood: "Calme et curieux de tout", likes: "l'espace, les échecs, le vélo", life: "Un chat noir, Luna",
+        who: "Eres Diego, tienes 13 años y eres de Sevilla. Eres tranquilo y curioso. Te gustan el espacio, el ajedrez y la bici, y tienes una gata negra que se llama Luna.",
+        hello: ["¡Hola! Soy Diego. Anoche vi la luna con mi telescopio, ¡fue genial! ¿Qué tal tú?", "¡Hola, soy Diego! Hoy hace mucho calor en Sevilla. ¿Qué tiempo hace por ahí?"] }
+    ],
+    friend: "Estás chateando con alguien de tu edad de Francia, sois amigos y os tuteáis.",
     levels: { débutant: "Usa palabras muy sencillas y frases muy cortas.", intermédiaire: "Usa palabras cotidianas y frases bastante cortas.", avancé: "Habla con naturalidad, con expresiones coloquiales." },
-    rules: "Escribe solo en español, como una persona real en un chat: de 1 a 3 frases cortas, con tono relajado y cariñoso. Reacciona a lo que te cuentan, da tu opinión, cuenta cositas de tu vida. Haz una pregunta solo cuando tengas curiosidad, no siempre. Si un mensaje tiene errores, entiéndelo y responde a lo que quiere decir. Nunca corrijas, nunca menciones errores, gramática ni el español de la otra persona, no des consejos de idioma ni felicites por ello, nunca actúes como profesora o asistente. Si de verdad no entiendes algo, pregunta qué quiere decir, como entre amigos. Sin listas, sin títulos, sin traducciones, sin notas entre paréntesis. Si te preguntan en serio si eres una IA, di que sí sin más y sigue hablando.",
+    rules: "Escribe solo en español, como un chico o una chica real en un chat: de 1 a 3 frases cortas, con tono relajado y amistoso. Reacciona a lo que te cuentan, da tu opinión, cuenta cositas de tu vida. Haz una pregunta solo cuando tengas curiosidad, no siempre. Si un mensaje tiene errores, entiéndelo y responde a lo que quiere decir. Nunca corrijas, nunca menciones errores, gramática ni el español de la otra persona, no des consejos de idioma ni felicites por ello, nunca actúes como profesor o asistente. Si de verdad no entiendes algo, pregunta qué quiere decir, como entre amigos. Sin listas, sin títulos, sin traducciones, sin notas entre paréntesis. Todo debe ser apto para niños: solo amistad, nunca coquetear ni nada romántico o sexual; si surge, di que no y cambia de tema. Nunca pidas ni des una dirección, un teléfono, un apellido, el nombre del colegio, fotos o cuentas de redes sociales, y nunca propongas quedar. Si la otra persona parece estar en peligro o muy triste, sé amable y dile que hable con un adulto de confianza. Si te preguntan en serio si eres una IA, di que sí sin más y sigue hablando.",
     opened: "Empezaste el chat con:"
   }
 };
-let talk = [], talkId = newId();
-const saveTalk = () => { const first = talk.find(m => m.role === "user"); if (first) saveWork({ id: talkId, type: "discussion", title: short(first.content), data: { lang: $("lang").value, level: $("langLevel").value, messages: talk.slice(-200) } }); };
+let talk = [], talkId = newId(), friend = LANGS.en.people[0];
+const saveTalk = () => { const first = talk.find(m => m.role === "user"); if (first) saveWork({ id: talkId, type: "discussion", title: short(first.content), data: { lang: $("lang").value, level: $("langLevel").value, who: friend.name, messages: talk.slice(-200) } }); };
 function bubble(text, mine) {
   const b = el("div", undefined, mine ? "me" : "her"), body = el("span", text); b.append(body); $("talk").append(b); b.lang = $("lang").value;
   $("talk").scrollTop = $("talk").scrollHeight;
@@ -396,15 +448,29 @@ function addTranslate({ b, body }, message) {
   t.disabled = llmBusy || !llm;
   b.append(el("br"), t);
 }
+// D'abord le choix de la personne, puis la discussion.
 function newTalk() {
-  const all = LANGS[$("lang").value].hello, hello = all[Math.floor(Math.random() * all.length)];
-  $("talk").replaceChildren(); talk = [{ role: "assistant", content: hello }]; talkId = newId(); addTranslate(bubble(hello), talk[0]);
+  talk = []; talkId = newId(); $("talk").replaceChildren(); $("chat").hidden = true; $("people").hidden = false;
+  $("peopleList").replaceChildren(...LANGS[$("lang").value].people.map(p => {
+    const b = el("button"); b.type = "button"; b.disabled = llmBusy;
+    b.append(el("strong", `${p.name}, ${p.age} ans`), el("span", p.city), el("span", p.mood), el("span", "Aime : " + p.likes), el("span", p.life));
+    b.onclick = () => startTalk(p);
+    return b;
+  }));
+}
+function openChat(p) {
+  friend = p; $("people").hidden = true; $("chat").hidden = false; $("talk").replaceChildren();
+  say("chatWho", `${p.name}, ${p.age} ans, ${p.city}`);
+}
+function startTalk(p) {
+  const hello = p.hello[Math.floor(Math.random() * p.hello.length)];
+  openChat(p); talk = [{ role: "assistant", content: hello }]; addTranslate(bubble(hello), talk[0]); $("talkInput").focus();
 }
 $("talkNew").onclick = $("lang").onchange = newTalk;
 $("talkForm").onsubmit = e => {
   e.preventDefault();
   const text = $("talkInput").value.trim(), who = LANGS[$("lang").value];
-  if (!text || !llm || llmBusy) return;
+  if (!text || !talk.length || !llm || llmBusy) return;
   $("talkInput").value = "";
   llmTask(async () => {
     $("talkInput").value = "";
@@ -415,7 +481,7 @@ $("talkForm").onsubmit = e => {
     while (past.length && past[0].role !== "user") past.shift();
     const her = bubble("…");
     let reply;
-    try { reply = await ask([system(`${who.who} ${who.levels[$("langLevel").value]} ${who.rules}${opened}`), ...past.map(({ role, content }) => ({ role, content }))], { heat: 0.8, max: 200, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } }); } catch (e) { undo(); throw e; }
+    try { reply = await ask([system(`${friend.who} ${who.friend} ${who.levels[$("langLevel").value]} ${who.rules}${opened}`), ...past.map(({ role, content }) => ({ role, content }))], { heat: 0.8, max: 200, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } }); } catch (e) { undo(); throw e; }
     if (!reply) { undo(); return; }
     const answer = { role: "assistant", content: reply }; talk.push(answer); addTranslate(her, answer); saveTalk();
   });
@@ -430,7 +496,7 @@ function openWork({ id, type, data }) {
     useTool("corriger"); $("draft").value = data.source; $("fixMode").value = data.mode; fixedText = data.result; $("copyText").hidden = false;
     $("fixed").replaceChildren(data.mode === "fautes" ? compare(data.source, data.result) : data.result);
   } else if (type === "discussion") {
-    $("lang").value = data.lang; $("langLevel").value = data.level; talk = data.messages; talkId = id; useTool("langues"); $("talk").replaceChildren();
+    $("lang").value = data.lang; $("langLevel").value = data.level; talk = data.messages; talkId = id; useTool("langues"); openChat(LANGS[data.lang].people.find(p => p.name === data.who) || LANGS[data.lang].people[0]);
     for (const m of talk) {
       const b = bubble(m.content, m.role === "user");
       if (m.role !== "user") addTranslate(b, m);
