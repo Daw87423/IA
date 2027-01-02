@@ -146,7 +146,7 @@ const llmConfig = () => ({ ...lib.prebuiltAppConfig, cacheBackend: location.prot
 async function checkGpu() {
   if (!navigator.gpu) return "Ce navigateur ne sait pas utiliser la carte graphique (WebGPU). Essaie avec Chrome ou Edge à jour.";
   const a = await navigator.gpu.requestAdapter();
-  if (!a) return "Aucune carte graphique utilisable. Vérifie que l'accélération graphique est activée dans les réglages de Chrome.";
+  if (!a) return "Aucune carte graphique utilisable. Ferme complètement Chrome et rouvre-le. Si ça continue, vérifie que l'accélération graphique est activée dans ses réglages.";
   // Sur un portable à deux cartes graphiques, Chrome prend souvent la plus lente.
   const vendor = (a.info && a.info.vendor || "").toLowerCase();
   $("gpuHint").hidden = !["amd", "intel"].includes(vendor);
@@ -154,12 +154,15 @@ async function checkGpu() {
   if (!a.features.has("shader-f16")) return "Ta carte graphique, ou son pilote, est trop ancienne pour ce modèle.";
   return "";
 }
+// La carte graphique a lâché le modèle : il faut le recharger avant de continuer.
+const isDead = e => /lost|disposed|out of memory|OOM|mapAsync|not loaded/i.test(String(e && e.message || e));
 function explain(e) {
   const m = String(e && e.message || e);
-  if (/device.*lost|out of memory|OOM|allocat|buffer size|mapAsync/i.test(m)) return "Pas assez de mémoire graphique. Ferme les jeux, les vidéos et les autres onglets, puis réessaie.";
+  if (isDead(e) || /allocat|buffer size/i.test(m)) return "La carte graphique n'a pas tenu. Ferme les jeux, les vidéos et les autres onglets, puis redémarre l'IA. Si ça recommence, essaie avec un texte plus court.";
+  if (/context window/i.test(m)) return "Ce texte est trop long pour l'IA. Colle une partie plus courte.";
   if (/quota|storage/i.test(m)) return "Pas assez de place pour ranger le modèle. Libère de l'espace sur le disque, puis réessaie.";
-  if (/fetch|network|import|load/i.test(m)) return "Le téléchargement a échoué. Vérifie ta connexion internet, puis réessaie : ce qui est déjà arrivé est gardé.";
-  return "Ça n'a pas marché : " + m.slice(0, 200);
+  if (/fetch|network|import|failed to load/i.test(m)) return "Le téléchargement a échoué. Vérifie ta connexion internet, puis réessaie : ce qui est déjà arrivé est gardé.";
+  return "Une erreur inattendue est arrivée. Recharge la page avec F5, puis réessaie.";
 }
 async function startLlm() {
   if (llmLoading || llm) return;
@@ -222,7 +225,20 @@ async function llmTask(job) {
   if (!llm || llmBusy) return;
   llmBusy = true; llmStopped = false; drawLlm(); say("llmStatus", "Réflexion en cours…");
   let message = "C'est prêt !";
-  try { message = await job() || message; } catch (e) { console.error(e); message = explain(e); if (/lost/i.test(String(e))) llm = null; }
+  for (let again = true; ; again = false) {
+    try { message = await job() || "C'est prêt !"; break; } catch (e) {
+      console.error(e); message = explain(e);
+      if (!isDead(e)) break;
+      const old = llm; llm = null;
+      if (old) await Promise.race([Promise.resolve().then(() => old.unload()).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+      if (!again || llmStopped) break;
+      // Une seule relance automatique, puis la demande reprend du début.
+      await startLlm();
+      if (!llm) { message = $("llmStatus").textContent; break; }
+      if (llmStopped) break;
+      say("llmStatus", "L'IA s'était coupée : ta demande reprend…");
+    }
+  }
   llmBusy = false; drawLlm(); say("llmStatus", llmStopped ? "Réponse arrêtée." : message);
 }
 async function ask(messages, { heat = 0.3, max = 900, schema = null, show = null } = {}) {
@@ -373,7 +389,8 @@ function addTranslate({ b, body }, message) {
   const t = el("button", "Traduire", "link translate");
   t.onclick = () => llmTask(async () => {
     const note = el("small"); note.lang = "fr"; b.append(note); t.remove();
-    const fr = await ask([system("Traduis le message en français. Réponds seulement avec la traduction."), user(body.textContent)], { heat: 0, max: 300, show: s => { note.textContent = s; } });
+    let fr;
+    try { fr = await ask([system("Traduis le message en français. Réponds seulement avec la traduction."), user(body.textContent)], { heat: 0, max: 300, show: s => { note.textContent = s; } }); } catch (e) { note.remove(); b.append(t); throw e; }
     if (fr && !llmStopped) { message.fr = fr; saveTalk(); }
   });
   t.disabled = llmBusy || !llm;
@@ -390,14 +407,16 @@ $("talkForm").onsubmit = e => {
   if (!text || !llm || llmBusy) return;
   $("talkInput").value = "";
   llmTask(async () => {
-    const mine = bubble(text, true);
+    $("talkInput").value = "";
+    const mine = bubble(text, true), undo = () => { her.b.remove(); mine.b.remove(); talk.pop(); $("talkInput").value = text; };
     talk.push({ role: "user", content: text });
     // Le modèle a une mémoire courte : il ne reçoit que les derniers messages, en commençant par un message de la personne.
     const past = talk.slice(-15), opened = past.length === talk.length && past[0].role === "assistant" ? ` ${who.opened} "${past[0].content}"` : "";
     while (past.length && past[0].role !== "user") past.shift();
     const her = bubble("…");
-    const reply = await ask([system(`${who.who} ${who.levels[$("langLevel").value]} ${who.rules}${opened}`), ...past.map(({ role, content }) => ({ role, content }))], { heat: 0.8, max: 200, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } });
-    if (!reply) { her.b.remove(); mine.b.remove(); talk.pop(); $("talkInput").value = text; return; }
+    let reply;
+    try { reply = await ask([system(`${who.who} ${who.levels[$("langLevel").value]} ${who.rules}${opened}`), ...past.map(({ role, content }) => ({ role, content }))], { heat: 0.8, max: 200, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } }); } catch (e) { undo(); throw e; }
+    if (!reply) { undo(); return; }
     const answer = { role: "assistant", content: reply }; talk.push(answer); addTranslate(her, answer); saveTalk();
   });
 };
