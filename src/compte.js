@@ -28,7 +28,7 @@ function authError(e) {
   if (/already|exist|registered/i.test(m)) return "Ce pseudo ou cet e-mail est déjà pris.";
   if (!creating && (s === 400 || s === 401)) return "Pseudo, e-mail ou mot de passe incorrect.";
   if (/fetch|network/i.test(m)) return "Pas de connexion internet. Réessaie dans un instant.";
-  return "Ça n'a pas marché : " + m.slice(0, 150);
+  return creating ? "Le compte n'a pas pu être créé. Réessaie dans un instant." : "La connexion n'a pas marché. Réessaie dans un instant.";
 }
 async function authTask(job) {
   if (busy) return;
