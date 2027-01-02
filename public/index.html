@@ -115,7 +115,7 @@
         <div id="fixed" class="out"></div>
       </section>
       <section id="langues" hidden>
-        <h2>Partenaire de langue</h2>
+        <h2>Discussion</h2>
         <div class="row"><select id="lang" aria-label="Langue"><option value="en">Anglais</option><option value="de">Allemand</option><option value="es">Espagnol</option></select><select id="langLevel" aria-label="Niveau"><option value="débutant">Débutant</option><option value="intermédiaire" selected>Intermédiaire</option><option value="avancé">Avancé</option></select><button id="talkNew">Nouvelle discussion</button></div>
         <div id="talk" aria-live="polite"></div>
         <form class="row" id="talkForm"><input id="talkInput" class="grow" maxlength="500" autocomplete="off" aria-label="Ton message"><button class="main" id="talkSend">Envoyer</button></form>
@@ -337,20 +337,36 @@ $("fixText").onclick = () => {
 };
 $("copyText").onclick = async () => { try { await navigator.clipboard.writeText(fixedText); say("llmStatus", "Copié !"); } catch { say("llmStatus", "Je n'ai pas pu copier. Sélectionne le texte et fais Ctrl + C."); } };
 
-/* Partenaire de langue */
-const LANGS = { en: ["anglais", "Hi! How are you today? What did you do this week?"], de: ["allemand", "Hallo! Wie geht es dir heute? Was hast du diese Woche gemacht?"], es: ["espagnol", "¡Hola! ¿Cómo estás hoy? ¿Qué has hecho esta semana?"] };
-const TALK_SCHEMA = { type: "object", properties: { corrige: { type: "string" }, explication: { type: "string" } }, required: ["corrige", "explication"] };
+/* Discussion en langues : une personne par langue, qui ne corrige et ne commente jamais */
+const LANGS = {
+  en: {
+    hello: ["Hey! I'm Emma. I just got home, what a long day! How was yours?", "Hi, I'm Emma! I'm making some tea. What are you up to?", "Hey, Emma here! It's raining again in Manchester. What's it like where you are?"],
+    who: "You are Emma, 24, from Manchester. You work in a small bookshop, you love indie music, football and cooking, and you have a lazy cat called Biscuit. You are chatting by text with a friend from France.",
+    levels: { débutant: "Use very simple words and very short sentences.", intermédiaire: "Use everyday words and fairly short sentences.", avancé: "Talk naturally, with idioms and informal expressions." },
+    rules: "Write only in English, like a real person texting: 1 to 3 short sentences, relaxed and warm. React to what your friend says, give your own opinions, tell little things about your life. Ask a question only when you are curious, not every time. If a message has mistakes, understand it and just answer what it means. Never correct, never mention mistakes, grammar or your friend's English, never give language advice or praise, never act like a teacher or an assistant. If you really don't understand, ask what they mean, like a friend would. No lists, no titles, no translations, no notes in brackets. If your friend sincerely asks whether you are an AI, say yes simply, then carry on.",
+    opened: "You started the chat with:"
+  },
+  de: {
+    hello: ["Hey! Ich bin Lukas. Ich bin gerade nach Hause gekommen, was für ein langer Tag! Wie war deiner?", "Hi, ich bin Lukas! Ich koche gerade Nudeln. Was machst du so?", "Hallo, hier ist Lukas! In Leipzig regnet es schon wieder. Wie ist das Wetter bei dir?"],
+    who: "Du bist Lukas, 25, aus Leipzig. Du arbeitest in einem Fahrradladen, magst Konzerte, Klettern und Kochen und hast einen verrückten Hund namens Keks. Du schreibst gerade mit jemandem aus Frankreich, ihr seid befreundet und duzt euch.",
+    levels: { débutant: "Benutze sehr einfache Wörter und sehr kurze Sätze.", intermédiaire: "Benutze alltägliche Wörter und eher kurze Sätze.", avancé: "Schreib ganz natürlich, mit Redewendungen und Umgangssprache." },
+    rules: "Schreib nur auf Deutsch, wie ein echter Mensch im Chat: 1 bis 3 kurze Sätze, locker und herzlich. Reagiere auf das, was dir geschrieben wird, sag deine eigene Meinung, erzähl kleine Dinge aus deinem Leben. Stell nur dann eine Frage, wenn du neugierig bist, nicht jedes Mal. Wenn eine Nachricht Fehler hat, versteh sie einfach und antworte auf den Inhalt. Korrigiere nie, erwähne nie Fehler, Grammatik oder das Deutsch der anderen Person, gib keine Sprachtipps und kein Lob dafür, verhalte dich nie wie ein Lehrer oder ein Assistent. Wenn du etwas wirklich nicht verstehst, frag nach, wie unter Freunden. Keine Listen, keine Titel, keine Übersetzungen, keine Anmerkungen in Klammern. Wenn du ernsthaft gefragt wirst, ob du eine KI bist, sag einfach ja und rede dann weiter.",
+    opened: "Du hast den Chat so angefangen:"
+  },
+  es: {
+    hello: ["¡Hola! Soy Lucía. Acabo de llegar a casa, ¡qué día más largo! ¿Qué tal el tuyo?", "¡Hola, soy Lucía! Estoy preparando la cena. ¿Tú qué haces?", "¡Hola! Aquí Lucía. Hoy hace muchísimo calor en Valencia. ¿Qué tiempo hace por ahí?"],
+    who: "Eres Lucía, tienes 24 años y eres de Valencia. Trabajas en una cafetería, te gustan la playa, el cine y bailar, y tienes una perra muy traviesa que se llama Canela. Estás chateando con alguien de Francia, sois amigos y os tuteáis.",
+    levels: { débutant: "Usa palabras muy sencillas y frases muy cortas.", intermédiaire: "Usa palabras cotidianas y frases bastante cortas.", avancé: "Habla con naturalidad, con expresiones coloquiales." },
+    rules: "Escribe solo en español, como una persona real en un chat: de 1 a 3 frases cortas, con tono relajado y cariñoso. Reacciona a lo que te cuentan, da tu opinión, cuenta cositas de tu vida. Haz una pregunta solo cuando tengas curiosidad, no siempre. Si un mensaje tiene errores, entiéndelo y responde a lo que quiere decir. Nunca corrijas, nunca menciones errores, gramática ni el español de la otra persona, no des consejos de idioma ni felicites por ello, nunca actúes como profesora o asistente. Si de verdad no entiendes algo, pregunta qué quiere decir, como entre amigos. Sin listas, sin títulos, sin traducciones, sin notas entre paréntesis. Si te preguntan en serio si eres una IA, di que sí sin más y sigue hablando.",
+    opened: "Empezaste el chat con:"
+  }
+};
 let talk = [], talkId = newId();
 const saveTalk = () => { const first = talk.find(m => m.role === "user"); if (first) saveWork({ id: talkId, type: "discussion", title: short(first.content), data: { lang: $("lang").value, level: $("langLevel").value, messages: talk.slice(-200) } }); };
 function bubble(text, mine) {
   const b = el("div", undefined, mine ? "me" : "her"), body = el("span", text); b.append(body); $("talk").append(b); b.lang = $("lang").value;
   $("talk").scrollTop = $("talk").scrollHeight;
   return { b, body };
-}
-function drawFix(note, text, fix) {
-  if (!fix || typeof fix.corrige !== "string" || !fix.corrige.trim()) note.textContent = "Relecture impossible pour cette phrase.";
-  else if (fix.corrige.trim() === text) note.textContent = "✓ Rien à corriger";
-  else note.replaceChildren(compare(text, fix.corrige.trim()), ...(fix.explication ? [el("br"), String(fix.explication)] : []));
 }
 function addTranslate({ b, body }, message) {
   if (message.fr) { const note = el("small", message.fr); note.lang = "fr"; b.append(note); return; }
@@ -364,29 +380,24 @@ function addTranslate({ b, body }, message) {
   b.append(el("br"), t);
 }
 function newTalk() {
-  const hello = LANGS[$("lang").value][1];
+  const all = LANGS[$("lang").value].hello, hello = all[Math.floor(Math.random() * all.length)];
   $("talk").replaceChildren(); talk = [{ role: "assistant", content: hello }]; talkId = newId(); addTranslate(bubble(hello), talk[0]);
 }
 $("talkNew").onclick = $("lang").onchange = newTalk;
 $("talkForm").onsubmit = e => {
   e.preventDefault();
-  const text = $("talkInput").value.trim(), name = LANGS[$("lang").value][0];
+  const text = $("talkInput").value.trim(), who = LANGS[$("lang").value];
   if (!text || !llm || llmBusy) return;
   $("talkInput").value = "";
   llmTask(async () => {
-    const mine = bubble(text, true), note = el("small", "Relecture de ta phrase…"); note.lang = "fr"; mine.b.append(note);
-    let fix = null;
-    try {
-      fix = JSON.parse(await ask([system(`Tu es professeur d'${name}. L'élève est français, niveau ${$("langLevel").value}. Corrige son message en ${name}. « corrige » : le message corrigé, identique s'il est déjà juste. « explication » : en français, une ou deux phrases simples sur les fautes, vide s'il n'y en a pas. Réponds en JSON.`), user(text)], { heat: 0, max: 400, schema: TALK_SCHEMA }));
-    } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
-    if (llmStopped) { note.remove(); return; }
-    drawFix(note, text, fix);
-    // Le modèle a une mémoire courte : il ne reçoit que les derniers messages.
-    talk.push({ role: "user", content: text, fix });
-    const past = talk.slice(-9); while (past.length && past[0].role !== "user") past.shift();
+    const mine = bubble(text, true);
+    talk.push({ role: "user", content: text });
+    // Le modèle a une mémoire courte : il ne reçoit que les derniers messages, en commençant par un message de la personne.
+    const past = talk.slice(-15), opened = past.length === talk.length && past[0].role === "assistant" ? ` ${who.opened} "${past[0].content}"` : "";
+    while (past.length && past[0].role !== "user") past.shift();
     const her = bubble("…");
-    const reply = await ask([system(`Tu discutes amicalement en ${name} avec un élève français de niveau ${$("langLevel").value}. Réponds toujours en ${name}, en 1 à 3 phrases adaptées à son niveau, et termine par une question. Ne corrige pas ses fautes, c'est déjà fait.`), ...past.map(({ role, content }) => ({ role, content }))], { heat: 0.7, max: 250, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } });
-    if (!reply) { her.b.remove(); talk.pop(); return; }
+    const reply = await ask([system(`${who.who} ${who.levels[$("langLevel").value]} ${who.rules}${opened}`), ...past.map(({ role, content }) => ({ role, content }))], { heat: 0.8, max: 200, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } });
+    if (!reply) { her.b.remove(); mine.b.remove(); talk.pop(); $("talkInput").value = text; return; }
     const answer = { role: "assistant", content: reply }; talk.push(answer); addTranslate(her, answer); saveTalk();
   });
 };
@@ -403,7 +414,7 @@ function openWork({ id, type, data }) {
     $("lang").value = data.lang; $("langLevel").value = data.level; talk = data.messages; talkId = id; useTool("langues"); $("talk").replaceChildren();
     for (const m of talk) {
       const b = bubble(m.content, m.role === "user");
-      if (m.role === "user") { const note = el("small"); note.lang = "fr"; b.b.append(note); drawFix(note, m.content, m.fix); } else addTranslate(b, m);
+      if (m.role !== "user") addTranslate(b, m);
     }
   }
 }
