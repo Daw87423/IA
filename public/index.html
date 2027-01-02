@@ -101,6 +101,7 @@
       <div class="meter" id="llmMeter" hidden><i id="llmBar"></i></div>
       <div class="row"><button id="llmStart" class="main"></button><button id="llmFree" hidden>Mettre en pause</button><button id="llmDelete" hidden>Supprimer le modèle</button></div>
       <div id="llmStatus" class="status" aria-live="polite"></div>
+      <details id="llmDetail" class="note" hidden><summary>Détail technique, utile pour dépanner</summary><span id="llmError"></span></details>
       <div class="row" style="margin-top:4px"><span id="saveStatus" class="status" style="margin:0" aria-live="polite"></span><button id="saveRetry" class="link" hidden>Réessayer</button></div>
     </section>
     <div id="llmTools">
@@ -155,21 +156,26 @@ const installed = () => recall(KEY + "-modele") === MODEL;
 // Une page ouverte depuis le disque n'a pas accès au cache habituel du navigateur : on range le modèle dans IndexedDB.
 const llmConfig = () => ({ ...lib.prebuiltAppConfig, cacheBackend: location.protocol === "file:" ? "indexeddb" : "cache" });
 
+let slowGpu = "";
+const RESTART = "tape chrome://restart dans la barre d'adresse, puis Entrée (recharger la page ne suffit pas)";
 async function checkGpu() {
   if (!navigator.gpu) return "Ce navigateur ne sait pas utiliser la carte graphique (WebGPU). Essaie avec Chrome ou Edge à jour.";
   const a = await navigator.gpu.requestAdapter();
   if (!a) return "Aucune carte graphique utilisable. Ferme complètement Chrome et rouvre-le. Si ça continue, vérifie que l'accélération graphique est activée dans ses réglages.";
   // Sur un portable à deux cartes graphiques, Chrome prend souvent la plus lente.
   const vendor = (a.info && a.info.vendor || "").toLowerCase();
-  $("gpuHint").hidden = !["amd", "intel"].includes(vendor);
-  say("gpuHint", `Chrome utilise ta puce graphique ${vendor === "amd" ? "AMD" : "Intel"}. Si ton PC a aussi une carte NVIDIA, l'IA sera bien plus rapide avec : Paramètres de Windows > Système > Écran > Graphiques > Google Chrome > Options > Hautes performances. Ferme ensuite complètement Chrome et rouvre-le.`);
+  slowGpu = { amd: "AMD", intel: "Intel" }[vendor] || "";
+  $("gpuHint").hidden = !slowGpu;
+  say("gpuHint", `Chrome utilise ta puce graphique ${slowGpu}, qui risque de planter avec l'IA. Si ton PC a aussi une carte NVIDIA, règle d'abord : Paramètres de Windows > Système > Écran > Graphiques > Google Chrome > Options > Hautes performances. Ensuite, ${RESTART}.`);
   if (!a.features.has("shader-f16")) return "Ta carte graphique, ou son pilote, est trop ancienne pour ce modèle.";
   return "";
 }
 // La carte graphique a lâché le modèle : il faut le recharger avant de continuer.
-const isDead = e => /lost|disposed|out of memory|OOM|mapAsync|not loaded/i.test(String(e && e.message || e));
+const isDead = e => /lost|disposed|out of memory|OOM|mapAsync|not loaded|instance (dropped|reference)|requestDevice|kv cache/i.test(String(e && e.message || e));
 function explain(e) {
   const m = String(e && e.message || e);
+  $("llmError").textContent = m.slice(0, 400); $("llmDetail").hidden = false;
+  if (isDead(e) && slowGpu) return `Ta puce graphique ${slowGpu} a planté : elle est trop faible pour l'IA. Si ton PC a aussi une carte NVIDIA, suis le texte gris au-dessus, puis ${RESTART}.`;
   if (isDead(e) || /allocat|buffer size/i.test(m)) return "La carte graphique n'a pas tenu. Ferme les jeux, les vidéos et les autres onglets, puis redémarre l'IA. Si ça recommence, essaie avec un texte plus court.";
   if (/context window/i.test(m)) return "Ce texte est trop long pour l'IA. Colle une partie plus courte.";
   if (/quota|storage/i.test(m)) return "Pas assez de place pour ranger le modèle. Libère de l'espace sur le disque, puis réessaie.";
@@ -220,6 +226,7 @@ function drawLlm() {
   $("llmFree").hidden = !llm; $("llmDelete").hidden = !installed();
   $("llmFree").disabled = $("llmDelete").disabled = llmBusy || llmLoading;
   $("llmStop").hidden = !llmBusy;
+  if (llmBusy || llmLoading) $("llmDetail").hidden = true;
   for (const id of ["summarize", "makeQuiz", "fixText", "talkSend"]) $(id).disabled = llmBusy || !llm;
   for (const id of ["talkNew", "lang", "langLevel", "logout"]) $(id).disabled = llmBusy;
   document.querySelectorAll("#peopleList button").forEach(b => { b.disabled = llmBusy; });
@@ -244,7 +251,7 @@ async function llmTask(job) {
       if (!isDead(e)) break;
       const old = llm; llm = null;
       if (old) await Promise.race([Promise.resolve().then(() => old.unload()).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
-      if (!again || llmStopped) break;
+      if (!again || llmStopped || slowGpu) break; // sur une puce trop faible, réessayer ne ferait que replanter
       // Une seule relance automatique, puis la demande reprend du début.
       await startLlm();
       if (!llm) { message = $("llmStatus").textContent; break; }
