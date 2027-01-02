@@ -1,0 +1,12 @@
+{
+  "name": "ia-site",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "esbuild src/compte.js --bundle --minify --format=esm --target=es2022 --outfile=public/compte.js" },
+  "dependencies": {
+    "@netlify/blobs": "11.1.15",
+    "@netlify/functions": "7.1.1",
+    "@netlify/identity": "2.0.1",
+    "esbuild": "0.28.2"
+  }
+}
