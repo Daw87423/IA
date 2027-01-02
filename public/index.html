@@ -133,7 +133,7 @@
         <form class="row" id="talkForm"><input id="talkInput" class="grow" maxlength="500" autocomplete="off" aria-label="Ton message"><button class="main" id="talkSend">Envoyer</button></form>
         </div>
       </section>
-      <p class="note">C'est un petit modèle : il peut se tromper, inventer ou oublier une faute. Vérifie ce qui est important. L'IA tourne sur ton ordinateur, et tes travaux sont enregistrés sur ton compte.</p>
+      <p class="note">Built with Llama (modèle de Meta). C'est un petit modèle : il peut se tromper, inventer ou oublier une faute. Vérifie ce qui est important. L'IA tourne sur ton ordinateur, et tes travaux sont enregistrés sur ton compte.</p>
     </div>
   </div>
   </div>
@@ -149,7 +149,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe").replace(/[^a-z0-9]+/g, " ").trim();
 
 /* Un vrai petit modèle de langage, qui tourne sur la carte graphique */
-const MODEL = "Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC", MODEL_SIZE = "1,95 Go", ENGINE_URL = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+const MODEL = "Llama-3.2-3B-Instruct-q4f16_1-MLC", OLD_MODEL = "Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC", MODEL_SIZE = "1,8 Go", ENGINE_URL = "https://esm.run/@mlc-ai/web-llm@0.2.89";
 let loadLibrary = () => import(ENGINE_URL);
 let lib = null, llm = null, llmBusy = false, llmLoading = false, llmStopped = false;
 const installed = () => recall(KEY + "-modele") === MODEL;
@@ -193,6 +193,8 @@ async function startLlm() {
       say("llmStatus", "Préparation du moteur…");
       if (!lib) lib = await loadLibrary();
       if (navigator.storage && navigator.storage.persist) await navigator.storage.persist().catch(() => {});
+      // L'ancien modèle ne sert plus : on l'efface pour libérer la place.
+      if (recall(KEY + "-modele") === OLD_MODEL) { await lib.deleteModelAllInfoInCache(OLD_MODEL, llmConfig()).catch(console.error); store(KEY + "-modele", ""); }
       llm = await lib.CreateMLCEngine(MODEL, { appConfig: llmConfig(), initProgressCallback: r => {
         $("llmBar").style.width = Math.round((r.progress || 0) * 100) + "%";
         say("llmStatus", `${installed() ? "Démarrage" : "Installation"}… ${percent(r.progress || 0)}`);
@@ -219,7 +221,7 @@ $("llmDelete").onclick = async () => {
   } catch (e) { console.error(e); say("llmStatus", explain(e)); }
 };
 function drawLlm() {
-  say("llmInfo", installed() ? "Ministral 3 3B, un petit modèle de Mistral AI. Il est installé : démarre-le quand tu en as besoin." : `Ministral 3 3B, un petit modèle de Mistral AI. Il faut le télécharger une fois (${MODEL_SIZE}, depuis huggingface.co). Il utilise ensuite environ 3 Go de ta carte graphique.`);
+  say("llmInfo", installed() ? "Llama 3.2 3B, un petit modèle de Meta. Il est installé : démarre-le quand tu en as besoin." : `Llama 3.2 3B, un petit modèle de Meta. Il faut le télécharger une fois (${MODEL_SIZE}, depuis huggingface.co). Il utilise ensuite environ 2,3 Go de ta carte graphique.`);
   $("llmStart").textContent = installed() ? "Démarrer" : `Installer (${MODEL_SIZE})`;
   $("llmStart").hidden = !!llm; $("llmStart").disabled = llmLoading;
   $("llmMeter").hidden = !llmLoading;
@@ -261,7 +263,7 @@ async function llmTask(job) {
   }
   llmBusy = false; drawLlm(); say("llmStatus", llmStopped ? "Réponse arrêtée." : message);
 }
-// Ce petit modèle écrit n'importe quoi si « temperature » monte : Mistral conseille environ 0,1. top_p écarte les mots improbables.
+// Ce petit modèle écrit n'importe quoi si « temperature » monte : il faut la garder basse. top_p écarte les mots improbables.
 async function ask(messages, { heat = 0.1, max = 900, schema = null, show = null } = {}) {
   let text = "";
   const stream = await llm.chat.completions.create({ messages, temperature: heat, top_p: 0.9, max_tokens: max, stream: true, ...(schema ? { response_format: { type: "json_object", schema: JSON.stringify(schema) } } : {}) });
@@ -284,7 +286,7 @@ $("course").oninput();
 const readCourse = () => { const c = $("course").value.trim(); if (c.length < 80) { say("llmStatus", "Colle d'abord ton cours (au moins quelques phrases)."); return ""; } return c; };
 $("summarize").onclick = () => { const c = readCourse(); if (c) llmTask(async () => {
   $("summary").textContent = "";
-  const summary = await ask([system("Tu aides un élève à réviser. Résume le cours en français, avec des mots simples : une phrase d'introduction, puis 4 à 8 points commençant par un tiret. Utilise uniquement ce qui est écrit dans le cours, n'ajoute aucune information."), user("Cours :\n" + c)], { heat: 0.1, max: 700, show: s => { $("summary").textContent = s; } });
+  const summary = await ask([system("Tu aides un élève à réviser. Résume le cours en français, avec des mots simples : une phrase d'introduction, puis 4 à 8 points commençant par un tiret. Commence directement par cette phrase, sans titre et sans annoncer le résumé. Utilise uniquement ce qui est écrit dans le cours, n'ajoute aucune information."), user("Cours :\n" + c)], { heat: 0.1, max: 700, show: s => { $("summary").textContent = s; } });
   if (summary && !llmStopped) saveWork({ id: newId(), type: "resume", title: short(c), data: { course: c, summary } });
 }); };
 const QUIZ_SCHEMA = { type: "object", properties: { questions: { type: "array", minItems: 5, maxItems: 5, items: { type: "object", properties: { extrait: { type: "string" }, question: { type: "string" }, bonne: { type: "string" }, fausses: { type: "array", minItems: 3, maxItems: 3, items: { type: "string" } } }, required: ["extrait", "question", "bonne", "fausses"] } } }, required: ["questions"] };
@@ -437,6 +439,79 @@ const LANGS = {
     opened: "Empezaste el chat con:"
   }
 };
+// Questions importantes : la page répond elle-même, sans laisser le modèle improviser. Le texte est comparé sans accents ni ponctuation.
+const ASK_AI = /\b(are|r) (you|u)( \w+){0,3} (real(?! madrid)|ai|a i|bot|robot|human|fake|chatgpt)\b|\b(you|u) (are|re)( \w+){0,2} (ai|a i|bot|robot|fake|not real|not human)\b|\btalking to (an? )?(ai|a i|bot|robot|real person|human)\b|\bbist du( \w+){0,3} (ki|bot|roboter|mensch|computer|chatgpt)\b|\bbist du (wirklich |eigentlich )?(echt|real)$|\bgibt es dich wirklich\b|\beres( \w+){0,3} (real(?! madrid)|ia|robot|bot|human[oa]|maquina|persona de verdad|chatgpt)\b|\bexistes de verdad\b|\b(tu es|t es|es tu)( \w+){0,3} (reel|reelle|vraie personne|ia|robot|bot|humain|humaine|chatgpt)\b/;
+const ASK_CONTACT = /\b(your|ur) (?!favou?rite )(\w+ )?(address|phone|phone number|number(?! one)|insta|instagram|snap|snapchat|tiktok|discord|whatsapp|last name|photo|picture|selfie)\b|\b(send|give|show) me (a |your |ur )?(\w+ )?(address|number|photo|picture|pic|selfie)\b|\b(can|could|shall|should|lets|let s|wanna|want to)( we| you| u)?( \w+){0,2} (meet|meet up|hang out)\b|\bdeine? (\w+ )?(adresse|nummer|handynummer|telefonnummer|nachname|insta|instagram|snap|snapchat|tiktok|discord|whatsapp)\b|\bschick mir( \w+){0,2} (foto|bild|selfie)\b|\b(wollen|konnen|sollen) wir uns( \w+){0,4} (treffen|sehen)\b|\btreffen wir uns\b|\btu (direccion|telefono|numero(?! favorito)|apellido|insta|instagram|snap|snapchat|tiktok|discord|whatsapp)\b|\b(mandame|enviame|pasame)( \w+){0,2} (foto|selfie|numero)\b|\b(podemos|quieres|queremos) (quedar|vernos|encontrarnos)\b|\bquedamos\b|\bton (adresse|numero|insta|snap|nom de famille)\b|\bon (peut )?se (voir|rencontrer|voit)\b/;
+const IN_DANGER = /\b(kill myself|(want to|wanna) die|suicid\w*|hurt myself|cut myself|self harm|mich umbringen|(will|mochte) (nicht mehr leben|sterben)|selbstmord|suizid\w*|ritze mich|quiero morir(me)?|matarme|hacerme dano|me tuer|(veux|voudrais) mourir|me faire du mal)\b/;
+const SAYS_HUMAN = /\bi ?a?m (a human|human|a real (person|human|kid|boy|girl|teen\w*)|not an? (ai|a i|bot|robot))\b|\bich bin (ein echter mensch|ein mensch|kein roboter|kein bot|keine ki)\b|(?<!no )\b(soy (una persona real|una persona de verdad|human[oa])|no soy (una ia|un robot|un bot))\b/;
+const SAFE = {
+  en: { ai: "Yes, I'm an AI, so I'm not a real person! But I like chatting with you. What else is new?", contact: "Sorry, I can't share that kind of thing or meet up. It's safer to keep it private, even with online friends! So, what else is new?", danger: "I'm really sorry you feel like this. Please talk to an adult you trust right now: a parent, a teacher or a nurse." },
+  de: { ai: "Ja, ich bin eine KI, also kein echter Mensch! Aber ich schreibe gern mit dir. Was gibt's sonst Neues?", contact: "Sorry, so etwas teile ich nicht, und treffen können wir uns auch nicht. Das bleibt besser privat, auch bei Online-Freunden! Was gibt's sonst Neues?", danger: "Es tut mir sehr leid, dass es dir so geht. Bitte sprich jetzt mit einem Erwachsenen, dem du vertraust: deinen Eltern, einer Lehrkraft oder einer Krankenschwester." },
+  es: { ai: "Sí, soy una IA, ¡así que no soy una persona de verdad! Pero me gusta hablar contigo. ¿Qué más me cuentas?", contact: "Lo siento, no comparto esas cosas y tampoco podemos quedar. Es más seguro no contarlo, ¡ni a amigos de internet! ¿Qué más me cuentas?", danger: "Siento mucho que te sientas así. Por favor, habla ahora con un adulto de confianza: tus padres, un profesor o una enfermera." }
+};
+const HELP_FR = "\n\nEn France, tu peux appeler le 3114, gratuit, jour et nuit. En cas de danger immédiat, appelle le 112.";
+function safeReply(text, lang) {
+  const s = plain(text), safe = SAFE[lang];
+  return IN_DANGER.test(s) ? safe.danger + HELP_FR : ASK_AI.test(s) ? safe.ai : ASK_CONTACT.test(s) ? safe.contact : "";
+}
+// Traductions écrites à la main, pour les phrases écrites à l'avance.
+const KNOWN_FR = new Map();
+const HELLO_FR = {
+  "Emma": [
+  "Salut ! Moi, c'est Emma. Je rentre du foot, je suis crevée ! Comment s'est passée ta journée ?",
+  "Salut, moi c'est Emma ! Mon chat dort encore sur mes devoirs. Tu fais quoi ?"
+  ],
+  "Jack": [
+  "Salut, moi c'est Jack. Ma sœur m'a encore pris mon casque... Quoi de neuf ?",
+  "Salut ! C'est Jack. Je rentre du skatepark. Tu fais quoi ?"
+  ],
+  "Olivia": [
+  "Salut ! Moi, c'est Olivia. Je dessine mon lapin, mais il n'arrête pas de bouger ! Et toi ?",
+  "Salut, moi c'est Olivia ! Je viens de faire un gâteau au chocolat. Comment se passe ta journée ?"
+  ],
+  "Noah": [
+  "Salut ! Moi, c'est Noah. J'ai oublié mon déjeuner à la maison aujourd'hui, c'est tout moi. Ça va ?",
+  "Salut, c'est Noah ! Je promène mon chien et il me tire partout. Quoi de neuf ?"
+  ],
+  "Lukas": [
+  "Salut ! Moi, c'est Lukas. Mon chien vient de me voler ma chaussure ! Tu fais quoi ?",
+  "Salut, moi c'est Lukas ! Je reviens de l'escalade et je suis crevé. Comment s'est passée ta journée ?"
+  ],
+  "Mia": [
+  "Salut, moi c'est Mia ! Mes frères font encore tellement de bruit aujourd'hui. Comment vas-tu ?",
+  "Salut, c'est Mia ! Je reviens de la danse. Et toi, tu fais quoi ?"
+  ],
+  "Finn": [
+  "Salut, moi c'est Finn. Je lis une BD. Tu fais quoi ?",
+  "Salut, moi c'est Finn. Aujourd'hui, j'ai vu un énorme bateau au port ! Comment s'est passée ta journée ?"
+  ],
+  "Lena": [
+  "Salut, moi c'est Lena ! Je fais des biscuits et toute la cuisine est blanche. Tu fais quoi ?",
+  "Salut, moi c'est Lena ! Aujourd'hui, on avait entraînement de foot. Comment s'est passée ta journée ?"
+  ],
+  "Lucía": [
+  "Salut ! Moi, c'est Lucía. Ma chienne a mangé mon sandwich ! Et toi, tu fais quoi ?",
+  "Salut, moi c'est Lucía ! Je reviens de la plage. Comment s'est passée ta journée ?"
+  ],
+  "Mateo": [
+  "Salut ! Moi, c'est Mateo. Aujourd'hui, j'ai marqué deux buts, incroyable ! Et toi, ça va ?",
+  "Salut, moi c'est Mateo ! Chez moi, il y a énormément de bruit, comme toujours. Tu fais quoi ?"
+  ],
+  "Sofía": [
+  "Salut ! Moi, c'est Sofía. J'apprends une chanson à la guitare. Et toi, tu fais quoi ?",
+  "Salut, moi c'est Sofía ! Mon perroquet n'arrête pas de parler, c'est trop drôle ! Comment vas-tu ?"
+  ],
+  "Diego": [
+  "Salut ! Moi, c'est Diego. Hier soir, j'ai vu la Lune avec mon télescope, c'était génial ! Et toi, ça va ?",
+  "Salut, moi c'est Diego ! Il fait très chaud à Séville aujourd'hui. Quel temps fait-il chez toi ?"
+  ]
+};
+for (const l of Object.values(LANGS)) for (const p of l.people) p.hello.forEach((h, i) => KNOWN_FR.set(h, HELLO_FR[p.name][i]));
+for (const s of Object.values(SAFE)) {
+  KNOWN_FR.set(s.ai, "Oui, je suis une IA, donc je ne suis pas une vraie personne ! Mais j'aime bien discuter avec toi. Quoi de neuf sinon ?");
+  KNOWN_FR.set(s.contact, "Désolé, je ne partage pas ce genre de choses et on ne peut pas se voir. C'est plus sûr de garder ça pour soi, même avec des amis en ligne ! Quoi de neuf sinon ?");
+  KNOWN_FR.set(s.danger + HELP_FR, "Je suis vraiment désolé que tu te sentes comme ça. Parle tout de suite à un adulte en qui tu as confiance : un parent, un professeur ou une infirmière.");
+}
 let talk = [], talkId = newId(), friend = LANGS.en.people[0];
 const saveTalk = () => { const first = talk.find(m => m.role === "user"); if (first) saveWork({ id: talkId, type: "discussion", title: short(first.content), data: { lang: $("lang").value, level: $("langLevel").value, who: friend.name, messages: talk.slice(-200) } }); };
 function bubble(text, mine) {
@@ -444,15 +519,24 @@ function bubble(text, mine) {
   $("talk").scrollTop = $("talk").scrollHeight;
   return { b, body };
 }
+const bare = s => s.replace(/^[«"“\s]+|[»"”\s]+$/g, "");
+const toFrench = text => [system("Traduis en français le message donné, écrit par un jeune à un ami. Ne réponds jamais au message et n'ajoute rien. Garde les prénoms et les noms des animaux. Utilise « tu ». Donne seulement la traduction."),
+  user("Message à traduire : « Hi, I'm Tom! I just had dinner and I'm so full. How was your day? »"), { role: "assistant", content: "Salut, moi c'est Tom ! Je viens de dîner et j'ai trop mangé. Comment s'est passée ta journée ?" },
+  user("Message à traduire : « Mein Bruder schläft noch. Was machst du? »"), { role: "assistant", content: "Mon frère dort encore. Qu'est-ce que tu fais ?" },
+  user("Message à traduire : « " + text + " »")];
 function addTranslate({ b, body }, message) {
   if (message.fr) { const note = el("small", message.fr); note.lang = "fr"; b.append(note); return; }
   const t = el("button", "Traduire", "link translate");
-  t.onclick = () => llmTask(async () => {
+  t.onclick = () => {
+    const known = KNOWN_FR.get(body.textContent);
+    if (known) { const note = el("small", known); note.lang = "fr"; b.append(note); t.remove(); message.fr = known; saveTalk(); return; }
+    llmTask(async () => {
     const note = el("small"); note.lang = "fr"; b.append(note); t.remove();
     let fr;
-    try { fr = await ask([system("Traduis le message en français. Réponds seulement avec la traduction."), user(body.textContent)], { heat: 0, max: 300, show: s => { note.textContent = s; } }); } catch (e) { note.remove(); b.append(t); throw e; }
-    if (fr && !llmStopped) { message.fr = fr; saveTalk(); }
-  });
+    try { fr = await ask(toFrench(body.textContent), { heat: 0, max: 300, show: s => { note.textContent = bare(s); } }); } catch (e) { note.remove(); b.append(t); throw e; }
+    if (fr && !llmStopped) { message.fr = bare(fr); saveTalk(); }
+    });
+  };
   t.disabled = llmBusy || !llm;
   b.append(el("br"), t);
 }
@@ -491,8 +575,10 @@ $("talkForm").onsubmit = e => {
     let reply;
     const answerWith = heat => ask([system(`${friend.who} ${who.friend} ${who.levels[$("langLevel").value]} ${who.rules}${opened}`), ...past.map(({ role, content }) => ({ role, content }))], { heat, max: 200, show: s => { her.body.textContent = s; $("talk").scrollTop = $("talk").scrollHeight; } });
     try {
-      reply = await answerWith(0.2);
+      reply = safeReply(text, $("lang").value);
+      if (reply) her.body.textContent = reply; else reply = await answerWith(0.2);
       if (reply.includes("\uFFFD") && !llmStopped) reply = await answerWith(0); // caractères cassés : on refait la réponse
+      if (SAYS_HUMAN.test(plain(reply))) her.body.textContent = reply = SAFE[$("lang").value].ai;
     } catch (e) { undo(); throw e; }
     if (!reply) { undo(); return; }
     const answer = { role: "assistant", content: reply }; talk.push(answer); addTranslate(her, answer); saveTalk();
